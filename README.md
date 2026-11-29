@@ -21,6 +21,21 @@ The static app now bundles `config.js` with the **public project URL and publish
 
 A publishable key is designed for public browser use; it **is not an admin credential**. All confidential student/guardian information must remain protected by Supabase Authentication and correctly tested Row Level Security. Never put a service-role key, secret key, database password, student information, or roster export in this public repository. Login with the Supabase Authentication user assigned an admin membership.
 
+## Versioned form-name import fix — November 29, 2026
+
+**Database patch pending:** Apply
+[`20261129_versioned_requirement_import_fix.sql`](supabase/migrations/20261129_versioned_requirement_import_fix.sql)
+in the Supabase SQL Editor after the atomic-import migration.
+The previous importer used a strict normalized text comparison and did not match
+`Mayhem Release` to `Mayhem Release (v.2026)`, even though the UI showed
+`pending` as its default. The patch strips an optional trailing
+`(v.2026)`-style suffix before matching, still requiring exactly one
+applicable active annual requirement. It does not backfill any previously
+imported student, overwrite a completion, or alter the source-fingerprint audit.
+Test with **a new fictional CSV** marking the form `Yes`, then verify
+the `student_requirements` row says `received`. Do not mark a real student's
+form complete based solely on a default shown in the UI.
+
 ## Atomic row import migration — November 27, 2026
 
 **Code committed, database migration NOT YET RUN.** The browser importer now
