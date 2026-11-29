@@ -164,8 +164,11 @@ begin
       or (sr.scope='team' and sr.team_id=p_team_id))
     and pg_catalog.lower(
      pg_catalog.regexp_replace(
-      pg_catalog.regexp_replace(sr.display_name,
-       '[[:space:]]*[(]v[.]?[0-9]{4}[)][[:space:]]*
+      pg_catalog.regexp_replace(
+       sr.display_name,
+       '[[:space:]]*[(]v[.]?[0-9]{4}[)][[:space:]]*' || pg_catalog.chr(36),
+       '', 'i'),
+      '[^a-zA-Z0-9]','','g')
     )=pg_catalog.lower(pg_catalog.regexp_replace(v_label,'[^a-zA-Z0-9]','','g'));
    if v_rule_count=1 then
     insert into public.student_requirements
