@@ -26,10 +26,23 @@
  }
  function dateValue(value){
   const x=norm(value);if(!x)return null;
-  let m=x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s|$)/);
-  if(!m){const y=x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(y)m=[null,y[3],y[1],y[2]];}
-  if(!m)return null;
-  const yr=+m[1],mon=+m[2],day=+m[3];
+  let yr,mon,day;
+  if(/^\d{5}(?:\.0+)?$/.test(x)){
+   const serial=Number(x);
+   if(serial<20000||serial>80000)return null;
+   const d=new Date(Date.UTC(1899,11,30)+serial*86400000);
+   yr=d.getUTCFullYear();mon=d.getUTCMonth()+1;day=d.getUTCDate();
+  }else{
+   let m=x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/);
+   if(m){yr=+m[1];mon=+m[2];day=+m[3];}
+   else{
+    m=x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+    if(!m)return null;
+    mon=+m[1];day=+m[2];
+    yr=m[3].length===2?2000+Number(m[3]):+m[3];
+   }
+  }
+  if(yr<1900||yr>2100)return null;
   const d=new Date(Date.UTC(yr,mon-1,day));
   if(d.getUTCFullYear()!==yr||d.getUTCMonth()!==mon-1||d.getUTCDate()!==day)return null;
   return [yr,String(mon).padStart(2,'0'),String(day).padStart(2,'0')].join('-');
@@ -124,6 +137,18 @@
    const cells=arr[i];
    if(!cells.some(v=>norm(v)))continue;
    const record=Object.fromEntries(Object.entries(fields).map(([k,ix])=>[k,ix<0?'':norm(cells[ix])]));
+   // Parse raw XLSX numeric dates using the workbook's date epoch.
+   if(fields.birth>=0 && suffix!=='csv'){
+    const birthCell=book.Sheets[sheetName][i]?.[fields.birth];
+    if(birthCell?.t==='n' && typeof birthCell.v==='number'){
+     const parsed=XLSX.SSF.parse_date_code(birthCell.v,{
+      date1904:!!book.Workbook?.WBProps?.date1904
+     });
+     if(parsed && parsed.y && parsed.m && parsed.d)
+      record.birth=[parsed.y,String(parsed.m).padStart(2,'0'),String(parsed.d).padStart(2,'0')].join('-');
+    }
+   }
+   if(record.birth)record.birth=dateValue(record.birth)||record.birth;
    if(!record.name&&!record.guardName&&!record.guardian1&&!record.guardian2&&!record.category)continue;
    record._extra={};
    const heads=arr[headerAt];
