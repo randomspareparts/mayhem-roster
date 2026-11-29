@@ -113,7 +113,10 @@
   rows.forEach(r=>{const c=r.record.category||'Uncategorized';cats[c]=(cats[c]||0)+1;});
   $('import-summary').textContent=rows.length+' roster entries in "'+imp.sheet+'" from '+imp.filename
    +' · '+Object.entries(cats).map(([n,v])=>n+': '+v).join(' · ')
-   +'. Nothing has been saved.';
+   +'. DOB parser v2: '+rows.filter(r=>r.record.birth&&dateValue(r.record.birth)).length
+   +' recognized, '+rows.filter(r=>r.record.birth&&!dateValue(r.record.birth)).length
+   +' unrecognized, '+rows.filter(r=>!r.record.birth).length
+   +' missing. Nothing has been saved.';
  }
  async function preview(){
   if(state.role!=='admin')throw Error('Administrator access required.');
@@ -127,6 +130,9 @@
   const sheetName=book.SheetNames.find(n=>key(n)==='roster')||book.SheetNames[0];
   if(!sheetName)throw Error('Workbook has no worksheets.');
   const arr=XLSX.utils.sheet_to_json(book.Sheets[sheetName],{header:1,raw:false,defval:''});
+  // Keep numeric worksheet values separately: displayed dates can vary with
+  // workbook formatting and locale, but the raw Excel serial is unambiguous.
+  const rawArr=XLSX.utils.sheet_to_json(book.Sheets[sheetName],{header:1,raw:true,defval:''});
   const headerAt=arr.findIndex(row=>row.some(v=>key(v)==='student name')&&row.some(v=>key(v)==='roster category'));
   if(headerAt<0)throw Error('Expected Roster headers not found: Student Name and Roster Category.');
   const fields=indexHeaders(arr[headerAt]);
@@ -137,15 +143,17 @@
    const cells=arr[i];
    if(!cells.some(v=>norm(v)))continue;
    const record=Object.fromEntries(Object.entries(fields).map(([k,ix])=>[k,ix<0?'':norm(cells[ix])]));
-   // Parse raw XLSX numeric dates using the workbook's date epoch.
+   // Read the Birth Date from the raw worksheet, never the formatted text
+   // that SheetJS produces with raw:false. Preserve genuine blanks.
    if(fields.birth>=0 && suffix!=='csv'){
-    const birthCell=book.Sheets[sheetName][i]?.[fields.birth];
-    if(birthCell?.t==='n' && typeof birthCell.v==='number'){
-     const parsed=XLSX.SSF.parse_date_code(birthCell.v,{
+    const rawBirth=rawArr[i]?.[fields.birth];
+    if(typeof rawBirth==='number' && Number.isFinite(rawBirth)){
+     const parsed=XLSX.SSF.parse_date_code(rawBirth,{
       date1904:!!book.Workbook?.WBProps?.date1904
      });
      if(parsed && parsed.y && parsed.m && parsed.d)
       record.birth=[parsed.y,String(parsed.m).padStart(2,'0'),String(parsed.d).padStart(2,'0')].join('-');
+     else record.birth=String(rawBirth); // visibly invalid; never guess
     }
    }
    if(record.birth)record.birth=dateValue(record.birth)||record.birth;
