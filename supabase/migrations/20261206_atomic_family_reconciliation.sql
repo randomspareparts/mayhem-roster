@@ -124,7 +124,7 @@ begin
    -- Existing guardian selection must be a deliberate review; never overwrite
    -- the guardian's name or phone with potentially stale spreadsheet values.
   elsif v_mode='create' then
-   if v_name='' or v_name like '%?%' or v_name !~ '^[^ ]+ +[^ ]+' then
+   if v_name='' or v_name like '%?%' or v_name ~* '(^|[[:space:]])(and|or)([[:space:]]|$)|[&/;,]' or v_name !~ '^[^ ]+ +[^ ]+' then
     raise exception 'New guardian needs an unambiguous full name';
    end if;
    v_first=pg_catalog.btrim(pg_catalog.regexp_replace(v_name,' +[^ ]+$',''));
