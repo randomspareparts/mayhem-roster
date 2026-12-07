@@ -64,6 +64,26 @@
    key([s.preferred_name||s.first_name,s.last_name].join(' '))===nm);
  }
  function canCreate(row){return !!splitName(row.record.name);}
+ function familyReview(row){
+  const r=row.record,notes=[];
+  const guardians=[
+   {name:r.guardName,email:r.guardian1,phone:r.guardian1phone},
+   {name:r.guardian2name,email:r.guardian2,phone:r.guardian2phone}
+  ].filter(g=>g.name||g.email||g.phone);
+  if(!guardians.length&&!r.address)return [];
+  if(guardians.length)notes.push(guardians.length+' guardian contact slot'+(guardians.length===1?'':'s')+' in workbook');
+  if(r.address)notes.push('Household address supplied');
+  for(const [idx,g] of guardians.entries()){
+   if(!g.email){notes.push('Guardian '+(idx+1)+': no email; manual identity review');continue;}
+   const found=state.familyGuardians.filter(saved=>key(saved.email)===key(g.email));
+   if(found.length===1)notes.push('Guardian '+(idx+1)+': existing email match for review');
+   else if(found.length>1)notes.push('Guardian '+(idx+1)+': ambiguous email; do not auto-link');
+   else notes.push('Guardian '+(idx+1)+': no existing email match');
+  }
+  // Household addresses are not unique identity keys; never match on address alone.
+  if(r.address)notes.push('Confirm household identity; address alone is insufficient');
+  return notes;
+ }
  function rowStatus(row){
   const r=row.record,notes=[];
   if(!canCreate(row))notes.push('Incomplete or unknown student name');
@@ -71,8 +91,7 @@
   if(key(r.category).includes('prospect'))notes.push('Prospect — profile only');
   if(!r.birth)notes.push('DOB missing');
   else if(!dateValue(r.birth))notes.push('DOB not recognized; review');
-  if(r.guardName||r.guardian1||r.guardian2||r.address)
-   notes.push('Guardian/household details retained for manual reconciliation');
+  notes.push(...familyReview(row));
   if(r.dues)notes.push('Dues paid flag is not a dollar amount');
   const matches=candidateMatches(row);
   if(matches.length>1)notes.push('Ambiguous existing students');
@@ -116,7 +135,8 @@
    +'. DOB parser v2: '+rows.filter(r=>r.record.birth&&dateValue(r.record.birth)).length
    +' recognized, '+rows.filter(r=>r.record.birth&&!dateValue(r.record.birth)).length
    +' unrecognized, '+rows.filter(r=>!r.record.birth).length
-   +' missing. Nothing has been saved.';
+   +' missing. Family review: '+rows.filter(r=>familyReview(r).length>0).length
+   +' rows with contact or address information; no guardian or household links will be created by this import. Nothing has been saved.';
  }
  async function preview(){
   if(state.role!=='admin')throw Error('Administrator access required.');
