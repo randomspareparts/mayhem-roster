@@ -121,7 +121,9 @@
    return '<tr><td>'+r.line+'</td><td>'+safe(r.record.name||'[missing name]')+'</td>'
     +'<td>'+safe(category)+'<div class="muted note">'+safe(r.record.followup||'')+'</div></td>'
     +'<td>'+safe(match.length?match.map(s=>[s.first_name,s.last_name].join(' ')).join(', '):'No exact name match')+'</td>'
-    +'<td>'+rowChoices(r,i)+'</td><td class="note">'+safe(rowStatus(r).join(' • ')||'Review before creating')+'</td></tr>';
+    +'<td>'+rowChoices(r,i)+'</td><td class="note">'+safe(rowStatus(r).join(' • ')||'Review before creating')
+    +(match.length===1&&state.familyMode?'<div><button class="secondary small" type="button" data-family-row="'+i+'">Review family</button></div>':'')
+    +'</td></tr>';
   }).join('');
   $('import-empty').textContent=rows.length?'':'No importable records found in the Roster sheet.';
   $('import-security').classList.toggle('hidden',!rows.length);
@@ -383,6 +385,107 @@
  async function run(fn){
   try{await fn();message('Completed.',true)}catch(e){message(e.message);$('import-result').textContent='Action failed: '+e.message;}
  }
+
+ function familyForm(i){
+  if(state.role!=='admin'||!state.familyMode)throw Error('Administrator and family access required.');
+  const row=imp.rows[i];if(!row)throw Error('Preview the workbook again.');
+  const matches=candidateMatches(row);
+  if(matches.length!==1)throw Error('An exact, unambiguous existing student match is needed before family reconciliation.');
+  const st=matches[0],r=row.record;
+  const existingLinks=state.studentGuardians.filter(l=>l.student_id===st.id);
+  const existingHomes=state.studentHouseholds.filter(l=>l.student_id===st.id);
+  const sourceGuardians=[
+   {slot:1,name:r.guardName,email:r.guardian1,phone:r.guardian1phone},
+   {slot:2,name:r.guardian2name,email:r.guardian2,phone:r.guardian2phone}
+  ].filter(g=>g.name||g.email||g.phone);
+  if(!sourceGuardians.length&&!r.address)throw Error('This source row contains no family details.');
+  const guardOptions=g=>{
+   const exact=state.familyGuardians.filter(x=>g.email&&key(x.email)===key(g.email));
+   const candidates=[...exact,...state.familyGuardians.filter(x=>!exact.includes(x))];
+   return option('skip','Skip — do not link (default)')
+    +(splitName(g.name)?option('create','Create guardian from reviewed source'):'')
+    +candidates.map(x=>option('existing:'+x.id,
+      'Use existing: '+[x.first_name,x.last_name].join(' ')+(x.email?' ('+x.email+')':''))).join('');
+  };
+  const sourceSummary=sourceGuardians.map(g=>
+   '<fieldset><legend>Guardian slot '+g.slot+'</legend>'
+    +'<p class="note">Workbook: '+safe(g.name||'Name absent')+' · '+safe(g.email||'No email')
+    +' · '+safe(g.phone||'No phone')+'</p>'
+    +'<label>Guardian action<select name="guardian'+g.slot+'">'+guardOptions(g)+'</select></label>'
+    +'<label>Relationship, if known <select name="relationship'+g.slot+'">'
+    +option('','Unverified / unspecified')+option('parent','Parent')+option('legal guardian','Legal guardian')
+    +option('other family contact','Other family contact')+'</select></label>'
+    +'<label class="inline"><input type="checkbox" name="primary'+g.slot+'"> Primary contact for this student</label>'
+    +'<label class="inline"><input type="checkbox" name="emergency'+g.slot+'"> Emergency contact for this student</label>'
+    +'<label class="inline"><input type="checkbox" name="home'+g.slot+'"> Also associate guardian with selected household</label>'
+    +'</fieldset>'
+  ).join('');
+  const homeChoices=option('skip','Skip household (default)')
+    +option('create','Create new household — review name and address')
+    +state.familyHouseholds.map(h=>option('existing:'+h.id,'Existing: '+familyLabel(h))).join('');
+  const html='<p><strong>'+safe(r.name)+'</strong> — existing student. This operation will not create another student or season enrollment.</p>'
+   +'<p class="note">Currently linked: '+existingLinks.length+' guardian(s), '+existingHomes.length+' household(s). Existing relationship records will be preserved.</p>'
+   +'<p class="note">Source guardian fields are not proof of legal custody, residence or emergency permissions. Make each choice explicitly. Leave uncertain details on Skip.</p>'
+   +'<form id="family-review-form">'
+   +'<fieldset><legend>Household</legend><p class="note">Workbook address: '+safe(r.address||'None provided')+'</p>'
+   +'<label>Household action<select name="household">'+homeChoices+'</select></label>'
+   +'<label>New household label<input name="household_name" placeholder="e.g. Family household"></label>'
+   +'<label>New household address line 1<input name="address" value="'+safe(r.address||'')+'"></label>'
+   +'<label class="inline"><input type="checkbox" name="home_primary"> Mark selected household as primary for this student</label>'
+   +'</fieldset>'+sourceSummary
+   +'<label class="inline"><input type="checkbox" name="review_confirm" required> I reviewed these specific relationships and authorize saving them.</label>'
+   +'<div class="modal-actions"><button type="button" class="secondary" data-action="close-modal">Cancel</button><button type="submit">Save reviewed family links</button></div>'
+   +'</form>';
+  modal('Review roster family — '+r.name,html);
+  $('family-review-form').onsubmit=async e=>{
+   e.preventDefault();
+   const f=new FormData(e.target),button=e.target.querySelector('button[type="submit"]');
+   if(!f.has('review_confirm')){message('Confirm the family review first.');return;}
+   const selection=f.get('household'),home=selection==='create'
+    ?{mode:'create',display_name:String(f.get('household_name')||'').trim(),
+      address_line1:String(f.get('address')||'').trim(),primary:f.has('home_primary')}
+    :selection.startsWith('existing:')
+    ?{mode:'existing',id:selection.slice(9),primary:f.has('home_primary')}
+    :{mode:'skip'};
+   const guardians=sourceGuardians.map(g=>{
+    const choice=String(f.get('guardian'+g.slot)||'skip');
+    return {slot:g.slot,mode:choice.startsWith('existing:')?'existing':choice,
+     id:choice.startsWith('existing:')?choice.slice(9):null,
+     relationship:String(f.get('relationship'+g.slot)||''),
+     primary_contact:f.has('primary'+g.slot),
+     emergency_contact:f.has('emergency'+g.slot),
+     link_household:f.has('home'+g.slot)};
+   });
+   if(home.mode==='skip'&&guardians.every(g=>g.mode==='skip')){
+    message('Select at least one household or guardian action before saving.');return;
+   }
+   if(home.mode==='skip'&&guardians.some(g=>g.link_household)){
+    message('Select a household, or uncheck guardian household association.');return;
+   }
+   const sel=guardians.filter(g=>g.mode!=='skip');
+   if(new Set(sel.filter(g=>g.mode==='existing').map(g=>g.id)).size!==sel.filter(g=>g.mode==='existing').length){
+    message('The same guardian was selected for both source slots. Review and choose one slot.');return;
+   }
+   button.disabled=true;
+   try{
+    const {data,error}=await state.api.rpc('reconcile_roster_family',{
+     p_organization_id:state.org.id,p_student_id:st.id,
+     p_source:r,p_plan:{household:home,guardians}
+    });
+    if(error){
+     if(['PGRST202','42883'].includes(error.code))
+      throw Error('Family reconciliation migration is not installed yet. No family data was saved.');
+     throw error;
+    }
+    closeModal();
+    await fetchData();
+    previewRender();
+    message('Family reconciliation saved: '+data.guardians_created+' guardian(s) created, '
+      +data.households_created+' household(s) created, '+data.relationships_created+' relationship(s) added.',true);
+   }catch(err){message('Family reconciliation failed; this operation was rolled back: '+err.message)}
+   finally{button.disabled=false;}
+  };
+ }
  function refresh(){
   if(!state?.org)return;
   $('tab-import-nav').classList.toggle('hidden',state.role!=='admin');
@@ -392,6 +495,10 @@
   }
  }
  window.mayhemImportRefresh=refresh;
+ $('import-preview-table').addEventListener('click',e=>{
+  const b=e.target.closest('[data-family-row]');
+  if(b)run(()=>familyForm(Number(b.dataset.familyRow)));
+ });
  $('import-preview').onclick=()=>run(preview);
  $('import-example').onclick=()=>run(example);
  $('import-reset').onclick=clear;
