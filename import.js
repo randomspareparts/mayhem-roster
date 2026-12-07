@@ -403,7 +403,7 @@
    const exact=state.familyGuardians.filter(x=>g.email&&key(x.email)===key(g.email));
    const candidates=[...exact,...state.familyGuardians.filter(x=>!exact.includes(x))];
    return option('skip','Skip — do not link (default)')
-    +(splitName(g.name)?option('create','Create guardian from reviewed source'):'')
+    +(splitName(g.name)&&!/\b(and|or)\b|[&/;,]/i.test(g.name)?option('create','Create guardian from reviewed source'):'')
     +candidates.map(x=>option('existing:'+x.id,
       'Use existing: '+[x.first_name,x.last_name].join(' ')+(x.email?' ('+x.email+')':''))).join('');
   };
@@ -497,7 +497,7 @@
  window.mayhemImportRefresh=refresh;
  $('import-preview-table').addEventListener('click',e=>{
   const b=e.target.closest('[data-family-row]');
-  if(b)run(()=>familyForm(Number(b.dataset.familyRow)));
+  if(b){try{familyForm(Number(b.dataset.familyRow));}catch(err){message(err.message);}}
  });
  $('import-preview').onclick=()=>run(preview);
  $('import-example').onclick=()=>run(example);
