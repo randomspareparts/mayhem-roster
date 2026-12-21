@@ -1,3 +1,7 @@
+## FRC MVP update: sleeve length choice (December 21, 2026)
+
+After applying the annual shirt-size migration, apply [`20261221_annual_shirt_sleeve.sql`](supabase/migrations/20261221_annual_shirt_sleeve.sql) in the Supabase SQL editor. This adds a per-enrollment **Short sleeve / Long sleeve** selection. A shirt is now confirmed only when both size and sleeve choice are selected and explicitly confirmed. The upgrade preserves previously selected sizes, but clears any earlier confirmations lacking a sleeve choice so they can be verified. The students table and confidential CSV export include both size and sleeve style. Additional family/friend shirt orders are intentionally out of scope for the FRC MVP.
+
 ## 2027 FRC MVP: annual student T-shirt sizes (December 21, 2026)
 
 Apply [`20261221_annual_shirt_size.sql`](supabase/migrations/20261221_annual_shirt_size.sql) in the Supabase SQL editor before entering sizes. The migration is additive and does not change existing enrollments, family information, forms, or prior season data. It adds `shirt_size` and `shirt_size_confirmed_at` to the existing `team_enrollments` table. Existing enrollments start with no size and no confirmation.
