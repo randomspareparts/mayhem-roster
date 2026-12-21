@@ -140,51 +140,7 @@ begin
     where organization_id=p_organization_id
       and pg_catalog.lower(pg_catalog.btrim(first_name||' '||last_name))=pg_catalog.lower(v_name))
    then raise exception 'Guardian name already exists; choose existing guardian instead'; end if;
-   if v_email<>'' and v_email !~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+
-   insert into public.family_guardians
-    (organization_id,first_name,last_name,email,phone)
-   values(p_organization_id,v_first,v_last,
-     nullif(v_email,''),nullif(v_phone,''))
-   returning id into v_guard_id;
-   v_guard_count=v_guard_count+1;
-  else raise exception 'Invalid guardian action'; end if;
-  if not exists(select 1 from public.student_guardian_links
-    where organization_id=p_organization_id and student_id=p_student_id and guardian_id=v_guard_id)
-  then
-   insert into public.student_guardian_links
-    (organization_id,student_id,guardian_id,relationship,is_primary_contact,emergency_contact)
-   values(p_organization_id,p_student_id,v_guard_id,
-     nullif(pg_catalog.btrim(coalesce(v_guard->>'relationship','')),''),
-     coalesce((v_guard->>'primary_contact')::boolean,false),
-     coalesce((v_guard->>'emergency_contact')::boolean,false));
-   v_links=v_links+1;
-  end if;
-  if v_home is not null and coalesce((v_guard->>'link_household')::boolean,false) then
-   if not exists(select 1 from public.household_guardian_links
-    where organization_id=p_organization_id and household_id=v_home and guardian_id=v_guard_id)
-   then
-    insert into public.household_guardian_links
-     (organization_id,household_id,guardian_id)
-    values(p_organization_id,v_home,v_guard_id);
-    v_links=v_links+1;
-   end if;
-  end if;
- end loop;
- return pg_catalog.jsonb_build_object('student_id',p_student_id,
-  'households_created',v_house_count,'guardians_created',v_guard_count,
-  'relationships_created',v_links);
-end;
-$$;
-revoke all on function public.reconcile_roster_family(uuid,uuid,jsonb,jsonb) from public,anon;
-grant execute on function public.reconcile_roster_family(uuid,uuid,jsonb,jsonb) to authenticated;
-commit;
--- Verification: function must remain security_invoker (prosecdef = false).
-select proname,prosecdef from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-where n.nspname='public' and p.proname='reconcile_roster_family';
- then
-    raise exception 'Guardian email has invalid format';
-   end if;
-   insert into public.family_guardians
+   if v_email<>'' and v_email !~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+   insert into public.family_guardians
     (organization_id,first_name,last_name,email,phone)
    values(p_organization_id,v_first,v_last,
      nullif(v_email,''),nullif(v_phone,''))
