@@ -1,3 +1,11 @@
+## 2027 FRC MVP: annual student T-shirt sizes (December 21, 2026)
+
+Apply [`20261221_annual_shirt_size.sql`](supabase/migrations/20261221_annual_shirt_size.sql) in the Supabase SQL editor before entering sizes. The migration is additive and does not change existing enrollments, family information, forms, or prior season data. It adds `shirt_size` and `shirt_size_confirmed_at` to the existing `team_enrollments` table. Existing enrollments start with no size and no confirmation.
+
+Go to **Students → Manage → Registration details → Team T-shirt — this season**. Choose the student's size and explicitly check **Confirmed for this season** after checking with the student or family. You can select a size and leave it unconfirmed; the roster displays **Pending** until it is confirmed. Past seasons' sizes are suggested in the dialog, but never copied automatically as confirmed. Unchecking the confirmation preserves the selected size but marks it pending. Changes to the size require a new confirmation. The roster and confidential CSV export include shirt size and confirmation.
+
+Supported sizes: Youth S/M/L/XL and Adult S/M/L/XL/2XL/3XL. This is for **student team shirts only**. Orders from parents, volunteers, friends, and family are handled outside this application for MVP. Future enrollment starts without a confirmed size; permanent student and guardian information is unaffected.
+
 # Mayhem Robotics Roster Manager
 
 Mobile-friendly GitHub Pages app backed by Supabase authentication and Postgres.
