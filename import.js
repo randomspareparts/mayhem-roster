@@ -403,23 +403,30 @@
    const exact=state.familyGuardians.filter(x=>g.email&&key(x.email)===key(g.email));
    const candidates=[...exact,...state.familyGuardians.filter(x=>!exact.includes(x))];
    return option('skip','Skip — do not link (default)')
-    +(splitName(g.name)&&!/\b(and|or)\b|[&/;,]/i.test(g.name)?option('create','Create guardian from reviewed source'):'')
+    +option('create','Create guardian using manually reviewed details')
     +candidates.map(x=>option('existing:'+x.id,
       'Use existing: '+[x.first_name,x.last_name].join(' ')+(x.email?' ('+x.email+')':''))).join('');
   };
-  const sourceSummary=sourceGuardians.map(g=>
-   '<fieldset><legend>Guardian slot '+g.slot+'</legend>'
-    +'<p class="note">Workbook: '+safe(g.name||'Name absent')+' · '+safe(g.email||'No email')
-    +' · '+safe(g.phone||'No phone')+'</p>'
+  const sourceSummary=sourceGuardians.map(g=>{
+   // Never infer how a combined parent name maps to two contact slots.
+   const unambiguous=splitName(g.name)&&!/\b(and|or)\b|[&/;,]/i.test(g.name);
+   const proposedName=unambiguous?g.name:'';
+   return '<fieldset><legend>Guardian slot '+g.slot+'</legend>'
+    +'<p class="note"><strong>Original workbook (read-only):</strong> '+safe(g.name||'Name absent')
+    +' · '+safe(g.email||'No email')+' · '+safe(g.phone||'No phone')+'</p>'
     +'<label>Guardian action<select name="guardian'+g.slot+'">'+guardOptions(g)+'</select></label>'
+    +'<p class="note">For Create, manually verify the full name and which contact details belong to this person. For Existing, these editable fields are ignored and existing contact data is preserved.</p>'
+    +'<label>Reviewed full name<input name="review_name'+g.slot+'" value="'+safe(proposedName)+'" autocomplete="off"></label>'
+    +'<label>Reviewed email<input name="review_email'+g.slot+'" type="email" value="'+safe(g.email||'')+'" autocomplete="off"></label>'
+    +'<label>Reviewed phone<input name="review_phone'+g.slot+'" value="'+safe(g.phone||'')+'" autocomplete="off"></label>'
     +'<label>Relationship, if known <select name="relationship'+g.slot+'">'
     +option('','Unverified / unspecified')+option('parent','Parent')+option('legal guardian','Legal guardian')
     +option('other family contact','Other family contact')+'</select></label>'
     +'<label class="inline"><input type="checkbox" name="primary'+g.slot+'"> Primary contact for this student</label>'
     +'<label class="inline"><input type="checkbox" name="emergency'+g.slot+'"> Emergency contact for this student</label>'
     +'<label class="inline"><input type="checkbox" name="home'+g.slot+'"> Also associate guardian with selected household</label>'
-    +'</fieldset>'
-  ).join('');
+    +'</fieldset>';
+  }).join('');
   const homeChoices=option('skip','Skip household (default)')
     +option('create','Create new household — review name and address')
     +state.familyHouseholds.map(h=>option('existing:'+h.id,'Existing: '+familyLabel(h))).join('');
@@ -451,6 +458,9 @@
     const choice=String(f.get('guardian'+g.slot)||'skip');
     return {slot:g.slot,mode:choice.startsWith('existing:')?'existing':choice,
      id:choice.startsWith('existing:')?choice.slice(9):null,
+     reviewed_name:String(f.get('review_name'+g.slot)||'').trim(),
+     reviewed_email:String(f.get('review_email'+g.slot)||'').trim(),
+     reviewed_phone:String(f.get('review_phone'+g.slot)||'').trim(),
      relationship:String(f.get('relationship'+g.slot)||''),
      primary_contact:f.has('primary'+g.slot),
      emergency_contact:f.has('emergency'+g.slot),
@@ -461,6 +471,11 @@
    }
    if(home.mode==='skip'&&guardians.some(g=>g.link_household)){
     message('Select a household, or uncheck guardian household association.');return;
+   }
+   for(const g of guardians.filter(g=>g.mode==='create')){
+    if(!splitName(g.reviewed_name)||/\b(and|or)\b|[&/;,?]/i.test(g.reviewed_name)){
+     message('Guardian '+g.slot+': enter one complete, unambiguous full name.');return;
+    }
    }
    const sel=guardians.filter(g=>g.mode!=='skip');
    if(new Set(sel.filter(g=>g.mode==='existing').map(g=>g.id)).size!==sel.filter(g=>g.mode==='existing').length){
