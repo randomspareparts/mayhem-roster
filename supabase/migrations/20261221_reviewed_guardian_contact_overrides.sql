@@ -140,7 +140,10 @@ begin
     where organization_id=p_organization_id
       and pg_catalog.lower(pg_catalog.btrim(first_name||' '||last_name))=pg_catalog.lower(v_name))
    then raise exception 'Guardian name already exists; choose existing guardian instead'; end if;
-   if v_email<>'' and v_email !~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+   insert into public.family_guardians
+   if v_email<>'' and v_email !~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' then
+    raise exception 'Guardian email has invalid format';
+   end if;
+   insert into public.family_guardians
     (organization_id,first_name,last_name,email,phone)
    values(p_organization_id,v_first,v_last,
      nullif(v_email,''),nullif(v_phone,''))
