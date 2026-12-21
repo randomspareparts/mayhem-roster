@@ -4,7 +4,7 @@ const state={api:null,user:null,org:null,role:null,season:null,seasons:[],teams:
 function message(text='',success=false){$('banner').replaceChildren();if(!text)return;const p=document.createElement('p');p.className='alert'+(success?' success':'');p.textContent=text;$('banner').appendChild(p)}
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function option(value,label,selected=false){return '<option value="'+escapeHtml(value)+'"'+(selected?' selected':'')+'>'+escapeHtml(label)+'</option>'}
-function display(section){for(const id of ['setup','login','reset-request','reset-password','workspace'])$(id).classList.toggle('hidden',id!==section);$('signout').classList.toggle('hidden',section!=='workspace')}
+function display(section){for(const id of ['loading','setup','login','reset-request','reset-password','workspace'])$(id).classList.toggle('hidden',id!==section);$('signout').classList.toggle('hidden',section!=='workspace')}
 function requireAdmin(){if(state.role!=='admin')throw Error('Only organization administrators can make changes.')}
 function check(r){if(r.error)throw r.error;return r.data}
 function setTab(tab){state.tab=tab;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!=='tab-'+tab));document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));render()}
@@ -71,7 +71,16 @@ $('guardian-table').innerHTML=state.familyGuardians.map(g=>{
 }).join('');
 $('guardian-empty').textContent=state.familyGuardians.length?'':'No guardians yet.';
 document.querySelectorAll('.admin-only').forEach(x=>x.classList.toggle('hidden',state.role!=='admin'));$('team-add-existing').classList.toggle('hidden',state.role!=='admin'||!state.teamMode);window.mayhemImportRefresh?.()}
-async function fetchData(){const org=state.org.id;const queries=[['seasons',state.api.from('seasons').select('*').eq('organization_id',org).order('name',{ascending:false})],['teams',state.api.from('teams').select('*').eq('organization_id',org).order('name')],['students',state.api.from('students').select('*').eq('organization_id',org).order('last_name')],['enrollments',state.api.from('team_enrollments').select('*').eq('organization_id',org)],['requirements',state.api.from('requirements').select('*').eq('organization_id',org)],['studentRequirements',state.api.from('student_requirements').select('*').eq('organization_id',org)],['dues',state.api.from('student_dues').select('*').eq('organization_id',org)],['first',state.api.from('first_registrations').select('*').eq('organization_id',org)]];const results=await Promise.all(queries.map(async ([key,q])=>[key,check(await q.limit(1000))]));for(const [key,data]of results)state[key]=data;
+async function fetchData(){
+ const previouslyVisible=!$('workspace').classList.contains('hidden');
+ let shown=false;
+ const timer=window.setTimeout(()=>{
+  if(previouslyVisible){$('loading').classList.remove('hidden');shown=true;}
+ },350);
+ try{return await fetchDataCore();}
+ finally{window.clearTimeout(timer);if(shown)$('loading').classList.add('hidden');}
+}
+async function fetchDataCore(){const org=state.org.id;const queries=[['seasons',state.api.from('seasons').select('*').eq('organization_id',org).order('name',{ascending:false})],['teams',state.api.from('teams').select('*').eq('organization_id',org).order('name')],['students',state.api.from('students').select('*').eq('organization_id',org).order('last_name')],['enrollments',state.api.from('team_enrollments').select('*').eq('organization_id',org)],['requirements',state.api.from('requirements').select('*').eq('organization_id',org)],['studentRequirements',state.api.from('student_requirements').select('*').eq('organization_id',org)],['dues',state.api.from('student_dues').select('*').eq('organization_id',org)],['first',state.api.from('first_registrations').select('*').eq('organization_id',org)]];const results=await Promise.all(queries.map(async ([key,q])=>[key,check(await q.limit(1000))]));for(const [key,data]of results)state[key]=data;
 const [defs,rules]=await Promise.all([
  state.api.from('requirement_definitions').select('*').eq('organization_id',org).limit(1000),
  state.api.from('season_requirements').select('*').eq('organization_id',org).limit(1000)]);
@@ -115,7 +124,7 @@ if(state.role==='admin'){
  for(const key of ['studentContacts','familyHouseholds','familyGuardians','studentHouseholds','householdGuardians','studentGuardians'])state[key]=[];
 }
 const previous=state.season;state.season=state.seasons.some(s=>s.id===previous)?previous:(state.seasons.find(s=>s.is_active)||state.seasons[0])?.id||null;$('season-filter').innerHTML=state.seasons.map(s=>option(s.id,s.name,s.id===state.season)).join('');render()}
-async function begin(){message();try{const {data:{user},error}=await state.api.auth.getUser();if(error)throw error;if(!user){display('login');return}state.user=user;const memberships=check(await state.api.from('memberships').select('organization_id,role').eq('user_id',user.id));if(!memberships.length)throw Error('Your account has no organization membership. Ask an administrator to grant access.');const membership=memberships[0];const orgs=check(await state.api.from('organizations').select('id,name').eq('id',membership.organization_id).single());state.org=orgs;state.role=membership.role;$('who').textContent=user.email;display('workspace');await fetchData()}catch(err){display('login');message(err.message)}}
+async function begin(){message();try{const {data:{user},error}=await state.api.auth.getUser();if(error)throw error;if(!user){display('login');return}state.user=user;const memberships=check(await state.api.from('memberships').select('organization_id,role').eq('user_id',user.id));if(!memberships.length)throw Error('Your account has no organization membership. Ask an administrator to grant access.');const membership=memberships[0];const orgs=check(await state.api.from('organizations').select('id,name').eq('id',membership.organization_id).single());state.org=orgs;state.role=membership.role;$('who').textContent=user.email;await fetchData();display('workspace')}catch(err){display('login');message(err.message)}}
 function modal(title,html){$('modal-title').textContent=title;$('modal-content').innerHTML=html;$('modal').classList.remove('hidden')}
 function closeModal(){$('modal').classList.add('hidden');$('modal-content').replaceChildren()}
 function actions(){return '<div class="modal-actions"><button type="button" class="secondary" data-action="close-modal">Cancel</button><button type="submit">Save</button></div>'}
