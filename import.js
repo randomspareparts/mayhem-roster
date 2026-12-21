@@ -428,7 +428,7 @@
     +'</fieldset>';
   }).join('');
   const homeChoices=option('skip','Skip household (default)')
-    +option('create','Create new household — review name and address')
+    +option('create','Create new household — address optional')
     +state.familyHouseholds.map(h=>option('existing:'+h.id,'Existing: '+familyLabel(h))).join('');
   const html='<p><strong>'+safe(r.name)+'</strong> — existing student. This operation will not create another student or season enrollment.</p>'
    +'<p class="note">Currently linked: '+existingLinks.length+' guardian(s), '+existingHomes.length+' household(s). Existing relationship records will be preserved.</p>'
@@ -437,7 +437,8 @@
    +'<fieldset><legend>Household</legend><p class="note">Workbook address: '+safe(r.address||'None provided')+'</p>'
    +'<label>Household action<select name="household">'+homeChoices+'</select></label>'
    +'<label>New household label<input name="household_name" placeholder="e.g. Family household"></label>'
-   +'<label>New household address line 1<input name="address" value="'+safe(r.address||'')+'"></label>'
+   +'<label>Household address (optional)<input name="address" value="'+safe(r.address||'')+'" placeholder="Leave blank if unknown"></label>'
+   +'<p class="note">You can create and link a household without an address. Add the address later in Households. If you do not know which household a guardian belongs to, leave that association unchecked.</p>'
    +'<label class="inline"><input type="checkbox" name="home_primary"> Mark selected household as primary for this student</label>'
    +'</fieldset>'+sourceSummary
    +'<label class="inline"><input type="checkbox" name="review_confirm" required> I reviewed these specific relationships and authorize saving them.</label>'
