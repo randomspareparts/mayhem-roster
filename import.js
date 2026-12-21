@@ -355,7 +355,7 @@
   const currentTeams=activeTeams();
   const ruleNames=[...new Set(currentTeams.flatMap(t=>reqsFor(t).map(r=>r.name||r.display_name)))].sort();
   const rows=[['Season','Team','Team number','Student','Student DOB','Student email',
-   'Student mobile','Enrollment status','Guardians','Guardian email(s)','Guardian phone(s)',
+   'Student mobile','Enrollment status','Shirt size','Shirt size confirmed','Guardians','Guardian email(s)','Guardian phone(s)',
    'Households','Mailing address(es)','FIRST registration','Forms complete',
    'Dues due','Dues paid','Dues waived',...ruleNames.map(n=>'Form: '+n)]];
   for(const e of state.enrollments.filter(x=>teamIds.has(x.team_id))){
@@ -367,7 +367,7 @@
    const first=state.first.find(x=>x.enrollment_id===e.id);
    const dues=state.dues.find(x=>x.enrollment_id===e.id);
    rows.push([season?.name||'',t.name,t.team_number||'',name(st),c?.birth_date||'',
-    c?.email||'',c?.mobile_phone||'',e.status,
+    c?.email||'',c?.mobile_phone||'',e.status,e.shirt_size||'',e.shirt_size_confirmed_at?'Yes':'No',
     guardians.map(guardianName).join(' ; '),guardians.map(x=>x.email||'').join(' ; '),
     guardians.map(x=>x.phone||'').join(' ; '),houses.map(x=>x.display_name).join(' ; '),
     houses.map(x=>[x.address_line1,x.address_line2,x.city,x.state_region,x.postal_code].filter(Boolean).join(', ')).join(' ; '),
