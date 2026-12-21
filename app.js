@@ -75,10 +75,10 @@ async function fetchData(){
  const previouslyVisible=!$('workspace').classList.contains('hidden');
  let shown=false;
  const timer=window.setTimeout(()=>{
-  if(previouslyVisible){$('loading').classList.remove('hidden');shown=true;}
+  if(previouslyVisible){$('loading').classList.add('loading-overlay');$('loading').classList.remove('hidden');shown=true;}
  },350);
  try{return await fetchDataCore();}
- finally{window.clearTimeout(timer);if(shown)$('loading').classList.add('hidden');}
+ finally{window.clearTimeout(timer);if(shown){$('loading').classList.add('hidden');$('loading').classList.remove('loading-overlay');}}
 }
 async function fetchDataCore(){const org=state.org.id;const queries=[['seasons',state.api.from('seasons').select('*').eq('organization_id',org).order('name',{ascending:false})],['teams',state.api.from('teams').select('*').eq('organization_id',org).order('name')],['students',state.api.from('students').select('*').eq('organization_id',org).order('last_name')],['enrollments',state.api.from('team_enrollments').select('*').eq('organization_id',org)],['requirements',state.api.from('requirements').select('*').eq('organization_id',org)],['studentRequirements',state.api.from('student_requirements').select('*').eq('organization_id',org)],['dues',state.api.from('student_dues').select('*').eq('organization_id',org)],['first',state.api.from('first_registrations').select('*').eq('organization_id',org)]];const results=await Promise.all(queries.map(async ([key,q])=>[key,check(await q.limit(1000))]));for(const [key,data]of results)state[key]=data;
 const [defs,rules]=await Promise.all([
