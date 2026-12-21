@@ -49,7 +49,7 @@ $('team-catalog-table').innerHTML=state.teamCatalog.map(c=>{
  return '<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(c.program)+'</td><td>'+escapeHtml(c.team_number||'—')+'</td><td>'+escapeHtml(seasons.join(', ')||'Not assigned')+'</td><td><button class="small secondary admin-only" data-action="edit-catalog-team" data-id="'+c.id+'">Edit</button></td></tr>';
 }).join('');
 $('team-catalog-empty').textContent=state.teamMode&&!state.teamCatalog.length?'No permanent teams yet. Create your first team above.':'';
-const search=$('student-search').value.toLowerCase(),teamFilter=$('team-filter').value;const matching=state.students.filter(s=>{const enroll=aEnroll.filter(e=>e.student_id===s.id&&(teamFilter===''||e.team_id===teamFilter));return (enroll.length||(state.showAllStudents&&teamFilter===''))&&name(s).toLowerCase().includes(search)});$('student-table').innerHTML=matching.map(s=>{const enr=aEnroll.filter(e=>e.student_id===s.id&&(teamFilter===''||e.team_id===teamFilter));const status=enr.map(enrollmentStatus);return '<tr><td>'+escapeHtml(name(s))+'</td><td>'+escapeHtml(enr.map(e=>state.teams.find(t=>t.id===e.team_id)?.name||'').join(', ')||'Not enrolled this season')+'</td><td>'+escapeHtml(status.map(x=>x.forms).join(', ')||'—')+'</td><td>'+escapeHtml(status.map(x=>x.dues).join(', ')||'—')+'</td><td>'+escapeHtml(status.map(x=>x.first).join(', ')||'—')+'</td><td>'+escapeHtml(enr.map(x=>shirtSizeReady(x)?shirtSizeLabel(x.shirt_size):'Pending').join(', ')||'—')+'</td><td><button class="small secondary" data-action="student-detail" data-id="'+s.id+'">Manage</button></td></tr>'}).join('');$('student-empty').textContent=matching.length?'':'No students match this season and team filter.';const rs=state.requirementsMode?state.seasonRules.filter(r=>r.season_id===state.season):state.requirements.filter(r=>r.season_id===state.season);
+const search=$('student-search').value.toLowerCase(),teamFilter=$('team-filter').value;const matching=state.students.filter(s=>{const enroll=aEnroll.filter(e=>e.student_id===s.id&&(teamFilter===''||e.team_id===teamFilter));return (enroll.length||(state.showAllStudents&&teamFilter===''))&&name(s).toLowerCase().includes(search)});$('student-table').innerHTML=matching.map(s=>{const enr=aEnroll.filter(e=>e.student_id===s.id&&(teamFilter===''||e.team_id===teamFilter));const status=enr.map(enrollmentStatus);return '<tr><td>'+escapeHtml(name(s))+'</td><td>'+escapeHtml(enr.map(e=>state.teams.find(t=>t.id===e.team_id)?.name||'').join(', ')||'Not enrolled this season')+'</td><td>'+escapeHtml(status.map(x=>x.forms).join(', ')||'—')+'</td><td>'+escapeHtml(status.map(x=>x.dues).join(', ')||'—')+'</td><td>'+escapeHtml(status.map(x=>x.first).join(', ')||'—')+'</td><td>'+escapeHtml(enr.map(shirtOrderLabel).join(', ')||'—')+'</td><td><button class="small secondary" data-action="student-detail" data-id="'+s.id+'">Manage</button></td></tr>'}).join('');$('student-empty').textContent=matching.length?'':'No students match this season and team filter.';const rs=state.requirementsMode?state.seasonRules.filter(r=>r.season_id===state.season):state.requirements.filter(r=>r.season_id===state.season);
 $('requirements-mode').textContent=state.requirementsMode?'Catalog and annual assignments enabled.':'Migration pending. Follow the README to activate the catalog.';
 $('requirements-actions').classList.toggle('hidden',!state.requirementsMode);
 $('requirement-table').innerHTML=rs.map(r=>'<tr><td>'+escapeHtml(r.display_name||r.name)+'</td><td>'+escapeHtml(r.requirement_type)+'</td><td>'+escapeHtml(state.requirementsMode?(r.scope==='all'?'All teams':r.scope==='program'?r.program:state.teams.find(t=>t.id===r.team_id)?.name||'Team'):r.program||'All programs')+'</td><td>'+(r.is_required?'Yes':'No')+'</td><td>'+escapeHtml(state.requirementsMode?(r.is_active?'Active':'Archived'):'Legacy')+'</td><td>'+(state.requirementsMode?'<button class="small secondary admin-only" data-action="edit-requirement" data-id="'+r.id+'">Edit assignment</button>':'')+'</td></tr>').join('');
@@ -674,7 +674,8 @@ const SHIRT_SIZES=[
  ['A2XL','Adult 2XL'],['A3XL','Adult 3XL']
 ];
 function shirtSizeLabel(code){return SHIRT_SIZES.find(x=>x[0]===code)?.[1]||code||'Not selected'}
-function shirtSizeReady(e){return Boolean(e.shirt_size&&e.shirt_size_confirmed_at)}
+function shirtSizeReady(e){return Boolean(e.shirt_size&&e.shirt_sleeve&&e.shirt_size_confirmed_at)}
+function shirtOrderLabel(e){return shirtSizeReady(e)?shirtSizeLabel(e.shirt_size)+' · '+(e.shirt_sleeve==='long'?'Long sleeve':'Short sleeve'):'Pending'}
 function previousShirtSize(e){
  const season=state.seasons.find(x=>x.id===state.teams.find(t=>t.id===e.team_id)?.season_id)?.name||'';
  return state.enrollments.filter(x=>x.student_id===e.student_id&&x.id!==e.id&&
@@ -689,6 +690,7 @@ function enrollmentDetail(id){
  if(!e||!t||!s)return;
  const due=state.dues.find(x=>x.enrollment_id===id),first=state.first.find(x=>x.enrollment_id===id),rs=reqsFor(t);
  const sizeEnabled=Object.prototype.hasOwnProperty.call(e,'shirt_size');
+ const sleeveEnabled=Object.prototype.hasOwnProperty.call(e,'shirt_sleeve');
  const prior=previousShirtSize(e);
  let html='<p>'+escapeHtml(name(s))+' · '+escapeHtml(t.name)+'</p><form id="enrollment-form">'
   +'<div class="section"><h3>Enrollment</h3><label>Status<select name="status">'
@@ -702,8 +704,9 @@ function enrollmentDetail(id){
    +option('','Not selected',!e.shirt_size)
    +SHIRT_SIZES.map(x=>option(x[0],x[1],e.shirt_size===x[0])).join('')
    +'</select></label>'
-   +'<label class="inline"><input type="checkbox" name="shirt_confirmed" '+(shirtSizeReady(e)?'checked':'')+'> Confirmed for this season</label>'
-   +'<p class="note muted">Select a size and check Confirmed after verifying it. Unchecking records the size as pending without discarding it.</p>';
+   +(sleeveEnabled?'<label>Shirt style<select name="shirt_sleeve">'+option('','Select sleeve length',!e.shirt_sleeve)+option('short','Short sleeve',e.shirt_sleeve==='short')+option('long','Long sleeve',e.shirt_sleeve==='long')+'</select></label>':'<p class="note muted">Install the shirt sleeve SQL update before confirming shirts.</p>')
+   +'<label class="inline"><input type="checkbox" name="shirt_confirmed" '+(sleeveEnabled?'':'disabled ')+(shirtSizeReady(e)?'checked':'')+'> Confirmed for this season</label>'
+   +'<p class="note muted">Choose size and sleeve length, then confirm. Unchecking leaves the choices pending.</p>';
  }else html+='<p class="note muted">Annual shirt sizes are not active yet. Install the annual shirt-size SQL migration before recording sizes.</p>';
  html+='</div><div class="section"><h3>Forms and requirements</h3>';
  for(const r of rs){const sr=matchedCompletion(e,r);html+='<label>'+escapeHtml(r.name)+(r.is_required?' *':'')+'<select name="req_'+r.id+'">'
@@ -717,11 +720,15 @@ function enrollmentDetail(id){
   const payload={status:f.get('status')};
   if(sizeEnabled){
    const newSize=String(f.get('shirt_size')||''),confirmed=f.has('shirt_confirmed');
+   const newSleeve=sleeveEnabled?String(f.get('shirt_sleeve')||''):'';
+   if(confirmed&&!newSleeve)throw Error('Choose long or short sleeve before confirming.');
+   if(newSleeve&&!['short','long'].includes(newSleeve))throw Error('Invalid sleeve selection.');
    if(confirmed&&!newSize)throw Error('Choose a shirt size before confirming it.');
    if(newSize&&!SHIRT_SIZES.some(x=>x[0]===newSize))throw Error('Invalid shirt size.');
    payload.shirt_size=newSize||null;
+   if(sleeveEnabled)payload.shirt_sleeve=newSleeve||null;
    payload.shirt_size_confirmed_at=confirmed
-    ?(shirtSizeReady(e)&&e.shirt_size===newSize?e.shirt_size_confirmed_at:new Date().toISOString())
+    ?(shirtSizeReady(e)&&e.shirt_size===newSize&&e.shirt_sleeve===newSleeve?e.shirt_size_confirmed_at:new Date().toISOString())
     :null;
   }
   check(await state.api.from('team_enrollments').update(payload).eq('id',id).eq('organization_id',state.org.id));
