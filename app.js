@@ -49,7 +49,7 @@ $('team-catalog-table').innerHTML=state.teamCatalog.map(c=>{
  return '<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(c.program)+'</td><td>'+escapeHtml(c.team_number||'—')+'</td><td>'+escapeHtml(seasons.join(', ')||'Not assigned')+'</td><td><button class="small secondary admin-only" data-action="edit-catalog-team" data-id="'+c.id+'">Edit</button></td></tr>';
 }).join('');
 $('team-catalog-empty').textContent=state.teamMode&&!state.teamCatalog.length?'No permanent teams yet. Create your first team above.':'';
-const search=$('student-search').value.toLowerCase(),teamFilter=$('team-filter').value;const matching=state.students.filter(s=>{const enroll=aEnroll.filter(e=>e.student_id===s.id&&(teamFilter===''||e.team_id===teamFilter));return (enroll.length||(state.showAllStudents&&teamFilter===''))&&name(s).toLowerCase().includes(search)});$('student-table').innerHTML=matching.map(s=>{const enr=aEnroll.filter(e=>e.student_id===s.id&&(teamFilter===''||e.team_id===teamFilter));const status=enr.map(enrollmentStatus);return '<tr><td>'+escapeHtml(name(s))+'</td><td>'+escapeHtml(enr.map(e=>state.teams.find(t=>t.id===e.team_id)?.name||'').join(', ')||'Not enrolled this season')+'</td><td>'+escapeHtml(status.map(x=>x.forms).join(', ')||'—')+'</td><td>'+escapeHtml(status.map(x=>x.dues).join(', ')||'—')+'</td><td>'+escapeHtml(status.map(x=>x.first).join(', ')||'—')+'</td><td><button class="small secondary" data-action="student-detail" data-id="'+s.id+'">Manage</button></td></tr>'}).join('');$('student-empty').textContent=matching.length?'':'No students match this season and team filter.';const rs=state.requirementsMode?state.seasonRules.filter(r=>r.season_id===state.season):state.requirements.filter(r=>r.season_id===state.season);
+const search=$('student-search').value.toLowerCase(),teamFilter=$('team-filter').value;const matching=state.students.filter(s=>{const enroll=aEnroll.filter(e=>e.student_id===s.id&&(teamFilter===''||e.team_id===teamFilter));return (enroll.length||(state.showAllStudents&&teamFilter===''))&&name(s).toLowerCase().includes(search)});$('student-table').innerHTML=matching.map(s=>{const enr=aEnroll.filter(e=>e.student_id===s.id&&(teamFilter===''||e.team_id===teamFilter));const status=enr.map(enrollmentStatus);return '<tr><td>'+escapeHtml(name(s))+'</td><td>'+escapeHtml(enr.map(e=>state.teams.find(t=>t.id===e.team_id)?.name||'').join(', ')||'Not enrolled this season')+'</td><td>'+escapeHtml(status.map(x=>x.forms).join(', ')||'—')+'</td><td>'+escapeHtml(status.map(x=>x.dues).join(', ')||'—')+'</td><td>'+escapeHtml(status.map(x=>x.first).join(', ')||'—')+'</td><td>'+escapeHtml(enr.map(x=>shirtSizeReady(x)?shirtSizeLabel(x.shirt_size):'Pending').join(', ')||'—')+'</td><td><button class="small secondary" data-action="student-detail" data-id="'+s.id+'">Manage</button></td></tr>'}).join('');$('student-empty').textContent=matching.length?'':'No students match this season and team filter.';const rs=state.requirementsMode?state.seasonRules.filter(r=>r.season_id===state.season):state.requirements.filter(r=>r.season_id===state.season);
 $('requirements-mode').textContent=state.requirementsMode?'Catalog and annual assignments enabled.':'Migration pending. Follow the README to activate the catalog.';
 $('requirements-actions').classList.toggle('hidden',!state.requirementsMode);
 $('requirement-table').innerHTML=rs.map(r=>'<tr><td>'+escapeHtml(r.display_name||r.name)+'</td><td>'+escapeHtml(r.requirement_type)+'</td><td>'+escapeHtml(state.requirementsMode?(r.scope==='all'?'All teams':r.scope==='program'?r.program:state.teams.find(t=>t.id===r.team_id)?.name||'Team'):r.program||'All programs')+'</td><td>'+(r.is_required?'Yes':'No')+'</td><td>'+escapeHtml(state.requirementsMode?(r.is_active?'Active':'Archived'):'Legacy')+'</td><td>'+(state.requirementsMode?'<button class="small secondary admin-only" data-action="edit-requirement" data-id="'+r.id+'">Edit assignment</button>':'')+'</td></tr>').join('');
@@ -668,11 +668,73 @@ function studentDetail(id){
   }));
  });
 }
-function enrollmentDetail(id){const e=state.enrollments.find(x=>x.id===id),t=state.teams.find(x=>x.id===e?.team_id),s=state.students.find(x=>x.id===e?.student_id);if(!e||!t||!s)return;const due=state.dues.find(x=>x.enrollment_id===id),first=state.first.find(x=>x.enrollment_id===id),rs=reqsFor(t);let html='<p>'+escapeHtml(name(s))+' · '+escapeHtml(t.name)+'</p><form id="enrollment-form"><div class="section"><h3>Enrollment</h3><label>Status<select name="status">'+['active','pending','withdrawn'].map(x=>option(x,x,e.status===x)).join('')+'</select></label></div><div class="section"><h3>Forms and requirements</h3>';for(const r of rs){const sr=matchedCompletion(e,r);html+='<label>'+escapeHtml(r.name)+(r.is_required?' *':'')+'<select name="req_'+r.id+'">'+['pending','received','waived','not_applicable'].map(x=>option(x,x.replaceAll('_',' '),sr?.status===x)).join('')+'</select></label>'}if(!rs.length)html+='<p class="muted">No requirements defined for this program and season.</p>';html+='</div><div class="section"><h3>Dues</h3><div class="form-grid"><label>Amount due ($)<input name="amount_due" type="number" min="0" step=".01" value="'+escapeHtml(due?.amount_due??0)+'"></label><label>Amount paid ($)<input name="amount_paid" type="number" min="0" step=".01" value="'+escapeHtml(due?.amount_paid??0)+'"></label><label>Amount waived ($)<input name="amount_waived" type="number" min="0" step=".01" value="'+escapeHtml(due?.amount_waived??0)+'"></label></div></div><div class="section"><h3>FIRST registration</h3><label>Status<select name="first_status">'+['not_started','pending','complete','not_required'].map(x=>option(x,x.replaceAll('_',' '),first?.status===x)).join('')+'</select></label></div>';html+=state.role==='admin'?actions():'<p class="muted">Read-only access</p>';html+='</form>';modal('Registration details',html);if(state.role!=='admin')$('enrollment-form').querySelectorAll('input,select').forEach(el=>el.disabled=true);else $('enrollment-form').onsubmit=ev=>saveForm(ev,async f=>{check(await state.api.from('team_enrollments').update({status:f.get('status')}).eq('id',id));for(const r of rs){const status=f.get('req_'+r.id);const payload={organization_id:state.org.id,enrollment_id:id,status,
- completed_at:status==='received'?new Date().toISOString():null};
- if(state.requirementsMode)payload.season_requirement_id=r.id;else payload.requirement_id=r.id;
- check(await state.api.from('student_requirements').upsert(payload,{
- onConflict:state.requirementsMode?'enrollment_id,season_requirement_id':'enrollment_id,requirement_id'}))}const money=k=>{const n=Number(f.get(k));if(!Number.isFinite(n)||n<0)throw Error('Amounts must be nonnegative numbers.');return n};check(await state.api.from('student_dues').upsert({organization_id:state.org.id,enrollment_id:id,amount_due:money('amount_due'),amount_paid:money('amount_paid'),amount_waived:money('amount_waived')},{onConflict:'enrollment_id'}));check(await state.api.from('first_registrations').upsert({organization_id:state.org.id,enrollment_id:id,status:f.get('first_status'),verified_at:f.get('first_status')==='complete'?new Date().toISOString():null},{onConflict:'enrollment_id'}))})}
+const SHIRT_SIZES=[
+ ['YS','Youth Small'],['YM','Youth Medium'],['YL','Youth Large'],['YXL','Youth XL'],
+ ['AS','Adult Small'],['AM','Adult Medium'],['AL','Adult Large'],['AXL','Adult XL'],
+ ['A2XL','Adult 2XL'],['A3XL','Adult 3XL']
+];
+function shirtSizeLabel(code){return SHIRT_SIZES.find(x=>x[0]===code)?.[1]||code||'Not selected'}
+function shirtSizeReady(e){return Boolean(e.shirt_size&&e.shirt_size_confirmed_at)}
+function previousShirtSize(e){
+ const season=state.seasons.find(x=>x.id===state.teams.find(t=>t.id===e.team_id)?.season_id)?.name||'';
+ return state.enrollments.filter(x=>x.student_id===e.student_id&&x.id!==e.id&&
+  state.teams.find(t=>t.id===x.team_id)?.season_id!==state.teams.find(t=>t.id===e.team_id)?.season_id&&
+  x.shirt_size&&((state.seasons.find(z=>z.id===state.teams.find(t=>t.id===x.team_id)?.season_id)?.name||'')<season))
+  .sort((a,b)=>{const aYear=state.seasons.find(z=>z.id===state.teams.find(t=>t.id===a.team_id)?.season_id)?.name||'';
+   const bYear=state.seasons.find(z=>z.id===state.teams.find(t=>t.id===b.team_id)?.season_id)?.name||'';
+   return bYear.localeCompare(aYear);})[0]?.shirt_size||null;
+}
+function enrollmentDetail(id){
+ const e=state.enrollments.find(x=>x.id===id),t=state.teams.find(x=>x.id===e?.team_id),s=state.students.find(x=>x.id===e?.student_id);
+ if(!e||!t||!s)return;
+ const due=state.dues.find(x=>x.enrollment_id===id),first=state.first.find(x=>x.enrollment_id===id),rs=reqsFor(t);
+ const sizeEnabled=Object.prototype.hasOwnProperty.call(e,'shirt_size');
+ const prior=previousShirtSize(e);
+ let html='<p>'+escapeHtml(name(s))+' · '+escapeHtml(t.name)+'</p><form id="enrollment-form">'
+  +'<div class="section"><h3>Enrollment</h3><label>Status<select name="status">'
+  +['active','pending','withdrawn'].map(x=>option(x,x,e.status===x)).join('')+'</select></label></div>';
+ html+='<div class="section"><h3>Team T-shirt — this season</h3>';
+ if(sizeEnabled){
+  html+='<p class="muted note">Size is saved separately for each season. '
+   +(prior?'Prior season: '+escapeHtml(shirtSizeLabel(prior))+'. ':'')
+   +'New seasons start unconfirmed; previous sizes are suggestions only.</p>'
+   +'<label>Student T-shirt size<select name="shirt_size">'
+   +option('','Not selected',!e.shirt_size)
+   +SHIRT_SIZES.map(x=>option(x[0],x[1],e.shirt_size===x[0])).join('')
+   +'</select></label>'
+   +'<label class="inline"><input type="checkbox" name="shirt_confirmed" '+(shirtSizeReady(e)?'checked':'')+'> Confirmed for this season</label>'
+   +'<p class="note muted">Select a size and check Confirmed after verifying it. Unchecking records the size as pending without discarding it.</p>';
+ }else html+='<p class="note muted">Annual shirt sizes are not active yet. Install the annual shirt-size SQL migration before recording sizes.</p>';
+ html+='</div><div class="section"><h3>Forms and requirements</h3>';
+ for(const r of rs){const sr=matchedCompletion(e,r);html+='<label>'+escapeHtml(r.name)+(r.is_required?' *':'')+'<select name="req_'+r.id+'">'
+  +['pending','received','waived','not_applicable'].map(x=>option(x,x.replaceAll('_',' '),sr?.status===x)).join('')+'</select></label>'}
+ if(!rs.length)html+='<p class="muted">No requirements defined for this program and season.</p>';
+ html+='</div><div class="section"><h3>Dues</h3><div class="form-grid"><label>Amount due ($)<input name="amount_due" type="number" min="0" step=".01" value="'+escapeHtml(due?.amount_due??0)+'"></label><label>Amount paid ($)<input name="amount_paid" type="number" min="0" step=".01" value="'+escapeHtml(due?.amount_paid??0)+'"></label><label>Amount waived ($)<input name="amount_waived" type="number" min="0" step=".01" value="'+escapeHtml(due?.amount_waived??0)+'"></label></div></div><div class="section"><h3>FIRST registration</h3><label>Status<select name="first_status">'+['not_started','pending','complete','not_required'].map(x=>option(x,x.replaceAll('_',' '),first?.status===x)).join('')+'</select></label></div>';
+ html+=state.role==='admin'?actions():'<p class="muted">Read-only access</p>';html+='</form>';
+ modal('Registration details',html);
+ if(state.role!=='admin')$('enrollment-form').querySelectorAll('input,select').forEach(el=>el.disabled=true);
+ else $('enrollment-form').onsubmit=ev=>saveForm(ev,async f=>{
+  const payload={status:f.get('status')};
+  if(sizeEnabled){
+   const newSize=String(f.get('shirt_size')||''),confirmed=f.has('shirt_confirmed');
+   if(confirmed&&!newSize)throw Error('Choose a shirt size before confirming it.');
+   if(newSize&&!SHIRT_SIZES.some(x=>x[0]===newSize))throw Error('Invalid shirt size.');
+   payload.shirt_size=newSize||null;
+   payload.shirt_size_confirmed_at=confirmed
+    ?(shirtSizeReady(e)&&e.shirt_size===newSize?e.shirt_size_confirmed_at:new Date().toISOString())
+    :null;
+  }
+  check(await state.api.from('team_enrollments').update(payload).eq('id',id).eq('organization_id',state.org.id));
+  for(const r of rs){const status=f.get('req_'+r.id);const payload={organization_id:state.org.id,enrollment_id:id,status,
+   completed_at:status==='received'?new Date().toISOString():null};
+   if(state.requirementsMode)payload.season_requirement_id=r.id;else payload.requirement_id=r.id;
+   check(await state.api.from('student_requirements').upsert(payload,{
+    onConflict:state.requirementsMode?'enrollment_id,season_requirement_id':'enrollment_id,requirement_id'}))}
+  const money=k=>{const n=Number(f.get(k));if(!Number.isFinite(n)||n<0)throw Error('Amounts must be nonnegative numbers.');return n};
+  check(await state.api.from('student_dues').upsert({organization_id:state.org.id,enrollment_id:id,amount_due:money('amount_due'),amount_paid:money('amount_paid'),amount_waived:money('amount_waived')},{onConflict:'enrollment_id'}));
+  check(await state.api.from('first_registrations').upsert({organization_id:state.org.id,enrollment_id:id,status:f.get('first_status'),verified_at:f.get('first_status')==='complete'?new Date().toISOString():null},{onConflict:'enrollment_id'}))
+ });
+}
 async function saveForm(event,fn){event.preventDefault();if(state.role!=='admin')return message('Not authorized.');const button=event.target.querySelector('button[type=submit]');if(button)button.disabled=true;try{await fn(new FormData(event.target));closeModal();await fetchData();message('Saved successfully.',true)}catch(err){message('Save failed: '+err.message)}finally{if(button)button.disabled=false}}
 // Recovery links may arrive as #type=recovery, ?code=... (PKCE), or
 // as a password-recovery event after the SDK consumes the URL.
