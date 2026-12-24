@@ -1,3 +1,13 @@
+## Controlled permanent student deletion — December 24, 2026
+
+**Prerequisite:** Confirm an encrypted database backup is present in the restricted Google Drive **web interface**. This was user-confirmed on December 24, 2026, but make another backup for later cleanup sessions.
+
+Apply [`20261224_controlled_student_deletion.sql`](supabase/migrations/20261224_controlled_student_deletion.sql) in a **new Supabase SQL Editor query**. Verify that `preview_student_deletion` and `delete_student_record` both return `prosecdef=false`. Neither function will delete a record until an administrator deliberately confirms a specific student.
+
+In **Students**, choose **All teams**, check **Show all students, including those without an enrollment**, find a known fictional student, and select **Manage → Delete student**. The app displays counts of all known dependent enrollment, form, dues, FIRST, contact, guardian-link, household-link, and import records, requires both the exact legal name and the word `DELETE`, and then calls the transactional database deletion procedure. If a linked table or foreign key blocks deletion, the operation fails atomically with no partial deletion; investigate rather than manually bypassing it. Guardians and households, including those shared with other students, are always preserved. Review leftover fictional standalone guardians/households separately; this function does not delete them.
+
+Permanent deletion destroys historical student records, so it is meant for erroneous or fictional records, not ordinary departures. For real students leaving the team, use enrollment status `withdrawn` or set the student inactive instead. The restricted audit table records the selected student UUID, deletion time, acting administrator, and counts without retaining student names. After cleanup, inspect roster counts and make a new encrypted production backup.
+
 ## FRC MVP update: sleeve length choice (December 21, 2026)
 
 After applying the annual shirt-size migration, apply [`20261221_annual_shirt_sleeve.sql`](supabase/migrations/20261221_annual_shirt_sleeve.sql) in the Supabase SQL editor. This adds a per-enrollment **Short sleeve / Long sleeve** selection. A shirt is now confirmed only when both size and sleeve choice are selected and explicitly confirmed. The upgrade preserves previously selected sizes, but clears any earlier confirmations lacking a sleeve choice so they can be verified. The students table and confidential CSV export include both size and sleeve style. Additional family/friend shirt orders are intentionally out of scope for the FRC MVP.
