@@ -367,7 +367,8 @@ function householdDetail(id){
  const children=state.studentHouseholds.filter(x=>x.household_id===id);
  const adults=state.householdGuardians.filter(x=>x.household_id===id);
  let html='<div class="bar"><h3>'+escapeHtml(h.display_name)+'</h3>'
-  +'<button class="small secondary admin-only" data-action="edit-household" data-id="'+h.id+'">Edit address</button></div>'
+  +'<div class="inline"><button class="small secondary admin-only" data-action="edit-household" data-id="'+h.id+'">Edit address</button>'
+  +'<button class="small danger admin-only" data-action="delete-household" data-id="'+h.id+'">Delete household</button></div></div>'
   +'<p class="muted">'+escapeHtml([h.address_line1,h.address_line2,h.city,h.state_region,h.postal_code].filter(Boolean).join(', ')||'No address recorded')+'</p>'
   +'<div class="section"><div class="bar"><h3>Students</h3><button class="small secondary admin-only" data-action="link-household-student" data-id="'+h.id+'">+ Add existing student</button></div>'
   +children.map(link=>{const st=state.students.find(x=>x.id===link.student_id);
@@ -386,7 +387,8 @@ function guardianDetail(id){
  const students=state.studentGuardians.filter(x=>x.guardian_id===id);
  const homes=state.householdGuardians.filter(x=>x.guardian_id===id);
  let html='<div class="bar"><h3>'+escapeHtml(guardianName(g))+'</h3>'
-  +'<button class="small secondary admin-only" data-action="edit-guardian" data-id="'+g.id+'">Edit contact</button></div>'
+  +'<div class="inline"><button class="small secondary admin-only" data-action="edit-guardian" data-id="'+g.id+'">Edit contact</button>'
+  +'<button class="small danger admin-only" data-action="delete-guardian" data-id="'+g.id+'">Delete guardian</button></div></div>'
   +'<p class="muted">'+escapeHtml([g.email,g.phone].filter(Boolean).join(' · ')||'No contact details recorded')+'</p>'
   +'<div class="section"><div class="bar"><h3>Students</h3><button class="small secondary admin-only" data-action="link-guardian-student" data-id="'+g.id+'">+ Link student</button></div>'
   +students.map(link=>{const st=state.students.find(x=>x.id===link.student_id);
@@ -397,6 +399,49 @@ function guardianDetail(id){
    return '<div class="bar"><span>'+escapeHtml(h?h.display_name:'Unknown household')+'</span><button class="small secondary" data-action="unlink-hg" data-id="'+link.id+'">Unlink</button></div>';
   }).join('')+'</div>';
  modal('Guardian',html);
+}
+function deleteFamilyRecord(kind,id){
+ familyReady();
+ if(kind!=='guardian'&&kind!=='household')throw Error('Unsupported family record type.');
+ const isGuardian=kind==='guardian';
+ const record=isGuardian?state.familyGuardians.find(x=>x.id===id):state.familyHouseholds.find(x=>x.id===id);
+ if(!record)throw Error('Family record not found. Refresh the roster.');
+ const label=isGuardian?guardianName(record):record.display_name;
+ const studentLinks=isGuardian?state.studentGuardians.filter(x=>x.guardian_id===id):
+  state.studentHouseholds.filter(x=>x.household_id===id);
+ const otherLinks=state.householdGuardians.filter(x=>isGuardian?x.guardian_id===id:x.household_id===id);
+ const linked=studentLinks.length+otherLinks.length;
+ const html='<p><strong>Delete '+escapeHtml(kind)+': '+escapeHtml(label)+'</strong></p>'
+  +'<p class="note">Only use permanent deletion for fictional or duplicate records that should never have existed. Real guardians and households should be preserved.</p>'
+  +'<p>Linked students: <strong>'+studentLinks.length+'</strong>. Linked '+(isGuardian?'households':'guardians')+': <strong>'+otherLinks.length+'</strong>.</p>'
+  +(linked?'<p class="alert">Cannot delete while linked. Cancel, review the linked students and family records, and unlink only relationships you are certain are fictional or incorrect. Then reopen Delete.</p>':
+    '<p class="alert">This permanently removes the unlinked '+escapeHtml(kind)+' record and cannot be undone in the app. Your encrypted backup is the recovery point.</p>'
+   +'<form id="delete-family-form"><label>Type the exact record name: <strong>'+escapeHtml(label)+'</strong><input name="confirm_name" autocomplete="off" required spellcheck="false"></label>'
+   +'<label>Type DELETE<input name="confirm_delete" autocomplete="off" required spellcheck="false"></label>'
+   +'<div class="modal-actions"><button type="button" class="secondary" data-action="close-modal">Cancel</button><button type="submit" class="danger">Permanently delete</button></div></form>');
+ modal('Delete '+kind,html);
+ if(linked)return;
+ $('delete-family-form').onsubmit=async ev=>{
+  ev.preventDefault();
+  const form=ev.currentTarget,f=new FormData(form),btn=form.querySelector('[type=submit]');
+  if(f.get('confirm_name')!==label||f.get('confirm_delete')!=='DELETE'){
+   message('Confirmation does not match. Nothing was deleted.');return;
+  }
+  btn.disabled=true;
+  try{
+   const {error}=await state.api.rpc('delete_unlinked_family_record',{
+    p_organization_id:state.org.id,p_kind:kind,p_record_id:id,p_confirm_name:label
+   });
+   if(error){
+    if(['PGRST202','42883'].includes(error.code))
+     throw Error('The safe family cleanup SQL migration has not been applied yet.');
+    throw error;
+   }
+   closeModal();await fetchData();
+   message('Unlinked '+kind+' permanently deleted. Other family records were preserved.',true);
+  }catch(err){message('Deletion was not completed: '+err.message)}
+  finally{btn.disabled=false}
+ };
 }
 function studentForm(id){
  requireAdmin();
@@ -907,6 +952,8 @@ if(a==='add-household')householdForm();if(a==='edit-household')householdForm(id)
 if(a==='household-detail')householdDetail(id);
 if(a==='add-guardian')guardianForm();if(a==='edit-guardian')guardianForm(id);
 if(a==='guardian-detail')guardianDetail(id);
+if(a==='delete-household')deleteFamilyRecord('household',id);
+if(a==='delete-guardian')deleteFamilyRecord('guardian',id);
 if(a==='edit-student-contact')studentContactForm(id);
 if(a==='link-student-household')familyLinkForm('studentHousehold',id);
 if(a==='link-household-student')familyLinkForm('householdStudent',id);
