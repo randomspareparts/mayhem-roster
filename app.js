@@ -614,7 +614,9 @@ function studentDetail(id){
  const current=state.enrollments.filter(e=>e.student_id===id&&activeTeams().some(t=>t.id===e.team_id));
  const available=activeTeams().filter(t=>!current.some(e=>e.team_id===t.id));
  let html='<div class="bar"><div><h3>'+escapeHtml(name(st))+'</h3><div class="muted note">'+(st.is_active?'Active':'Inactive')+'</div></div>'
-  +'<button class="secondary small admin-only" data-action="edit-student" data-id="'+id+'">Edit student</button></div>';
+  +'<div class="inline"><button class="secondary small admin-only" data-action="edit-student" data-id="'+id+'">Edit student</button>'
+  +(state.role==='admin'?'<button class="danger small" data-action="delete-student" data-id="'+id+'">Delete student</button>':'')
+  +'</div></div>';
  html+='<div class="section"><h3>Team assignments — selected season</h3>'
   +current.map(e=>{
    const t=state.teams.find(x=>x.id===e.team_id);
@@ -667,6 +669,71 @@ function studentDetail(id){
    organization_id:state.org.id,student_id:id,team_id:f.get('team_id'),status:'active'
   }));
  });
+}
+async function deleteStudentForm(id){
+ requireAdmin();
+ const st=state.students.find(x=>x.id===id);
+ if(!st)throw Error('Student was not found. Refresh and try again.');
+ const canonical=[st.first_name,st.last_name].join(' ').trim();
+ modal('Permanently delete student','<p class="muted">Loading the student record and its associated data…</p>');
+ let preview;
+ try{
+  const {data,error}=await state.api.rpc('preview_student_deletion',{
+   p_organization_id:state.org.id,p_student_id:id
+  });
+  if(error){
+   if(['PGRST202','42883'].includes(error.code))
+    throw Error('The controlled deletion SQL migration has not been installed. No records have been deleted.');
+   throw error;
+  }
+  preview=data;
+ }catch(err){closeModal();message('Cannot preview deletion: '+err.message);return}
+ if(preview.canonical_name!==canonical){
+  closeModal();message('The student record changed. Refresh before attempting deletion.');return;
+ }
+ const counts=[
+  ['Team enrollments',preview.enrollments],
+  ['Form completion records',preview.form_records],
+  ['Dues records',preview.dues],
+  ['FIRST registration records',preview.registrations],
+  ['Roster import audit rows',preview.import_records],
+  ['Student–guardian relationships',preview.guardian_links],
+  ['Student–household relationships',preview.household_links]
+ ];
+ const html='<p><strong>Permanent deletion: '+escapeHtml(canonical)+'</strong></p>'
+  +'<p class="alert">This permanently removes the student record, contact profile, enrollments, forms, dues, FIRST registration, import history, and this student’s family links. It cannot be undone in the app. Check the verified encrypted backup before proceeding.</p>'
+  +'<div class="overflow"><table><thead><tr><th>Related records</th><th>Count</th></tr></thead><tbody>'
+  +counts.map(x=>'<tr><td>'+escapeHtml(x[0])+'</td><td>'+escapeHtml(x[1])+'</td></tr>').join('')
+  +'</tbody></table></div>'
+  +'<p class="note muted">Guardian and household identities are NOT deleted. They may be linked to other students. Any orphaned fictional guardians or households must be reviewed separately.</p>'
+  +'<form id="permanent-student-delete-form">'
+  +'<label>To confirm, type the student’s full legal name exactly: <strong>'+escapeHtml(canonical)+'</strong>'
+  +'<input name="confirm_name" required autocomplete="off" spellcheck="false"></label>'
+  +'<label>Then type DELETE<input name="confirm_delete" required autocomplete="off" spellcheck="false"></label>'
+  +'<label class="inline"><input type="checkbox" name="confirm_permanent" required> I verified this is the intended student and understand that this deletes historical records.</label>'
+  +'<div class="modal-actions"><button type="button" class="secondary" data-action="close-modal">Cancel</button>'
+  +'<button type="submit" class="danger">Permanently delete student</button></div></form>';
+ modal('Permanently delete student',html);
+ $('permanent-student-delete-form').onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget, f=new FormData(form),btn=form.querySelector('[type=submit]');
+  if(f.get('confirm_name')!==canonical||f.get('confirm_delete')!=='DELETE'||!f.has('confirm_permanent')){
+   message('Confirmation did not match. No records were deleted.');return;
+  }
+  btn.disabled=true;
+  try{
+   const {data,error}=await state.api.rpc('delete_student_record',{
+    p_organization_id:state.org.id,p_student_id:id,p_confirm_name:canonical,
+    p_expected_enrollments:preview.enrollments
+   });
+   if(error)throw error;
+   closeModal();
+   await fetchData();
+   message('Student deleted permanently ('+data.enrollments_deleted+' enrollments removed). Shared guardian and household records were preserved.',true);
+  }catch(err){
+   message('Student deletion failed; check the error and refresh the preview. '+err.message);
+  }finally{btn.disabled=false}
+ };
 }
 const SHIRT_SIZES=[
  ['YS','Youth Small'],['YM','Youth Medium'],['YL','Youth Large'],['YXL','Youth XL'],
@@ -835,7 +902,7 @@ $('show-all-students').onchange=e=>{state.showAllStudents=e.target.checked;rende
 $('close-modal').onclick=closeModal;
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').classList.contains('hidden'))closeModal()});
-document.addEventListener('click',e=>{const nav=e.target.closest('[data-tab]');if(nav){setTab(nav.dataset.tab);return}const b=e.target.closest('[data-action]');if(!b)return;try{const a=b.dataset.action,id=b.dataset.id;if(a==='close-modal')closeModal();if(a==='add-team')teamForm();if(a==='add-existing-team')addExistingTeamForm();if(a==='edit-catalog-team')catalogTeamForm(id);if(a==='add-season')seasonForm();if(a==='edit-team')teamForm(id);if(a==='add-student')studentForm();if(a==='returning-student')returningStudentForm();if(a==='edit-student')studentForm(id);if(a==='student-detail')studentDetail(id);if(a==='enrollment-detail')enrollmentDetail(id);if(a==='add-definition')definitionForm();if(a==='edit-definition')definitionForm(id);if(a==='add-requirement')requirementForm();if(a==='edit-requirement')requirementForm(id);
+document.addEventListener('click',e=>{const nav=e.target.closest('[data-tab]');if(nav){setTab(nav.dataset.tab);return}const b=e.target.closest('[data-action]');if(!b)return;try{const a=b.dataset.action,id=b.dataset.id;if(a==='close-modal')closeModal();if(a==='add-team')teamForm();if(a==='add-existing-team')addExistingTeamForm();if(a==='edit-catalog-team')catalogTeamForm(id);if(a==='add-season')seasonForm();if(a==='edit-team')teamForm(id);if(a==='add-student')studentForm();if(a==='returning-student')returningStudentForm();if(a==='edit-student')studentForm(id);if(a==='student-detail')studentDetail(id);if(a==='delete-student')deleteStudentForm(id);if(a==='enrollment-detail')enrollmentDetail(id);if(a==='add-definition')definitionForm();if(a==='edit-definition')definitionForm(id);if(a==='add-requirement')requirementForm();if(a==='edit-requirement')requirementForm(id);
 if(a==='add-household')householdForm();if(a==='edit-household')householdForm(id);
 if(a==='household-detail')householdDetail(id);
 if(a==='add-guardian')guardianForm();if(a==='edit-guardian')guardianForm(id);
